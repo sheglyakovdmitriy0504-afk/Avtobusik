@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Волгоградский Транспорт</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #1a1a2e;
+    color: #fff;
+    overflow: hidden;
+    user-select: none;
+    touch-action: none;
+  }
+  #game { width: 100vw; height: 100vh; display: flex; flex-direction: column; }
+
+  /* Статус-бар */
+  #status {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: #16213e;
+    font-size: 14px;
+    border-bottom: 2px solid #0f3460;
+  }
+  #status span { font-weight: bold; }
+
+  /* Игровое поле */
+  #field {
+    flex: 1;
+    position: relative;
+    background: linear-gradient(#87ceeb 0%, #87ceeb 60%, #6b8e23 60%, #6b8e23 100%);
+    overflow: hidden;
+  }
+  #road {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 40%;
+    background: #444;
+    border-top: 4px solid #ffcc00;
+  }
+  #bus {
+    position: absolute;
+    bottom: 15%;
+    left: 10%;
+    width: 120px;
+    height: 60px;
+    background: #e74c3c;
+    border-radius: 8px 8px 4px 4px;
+    transition: left 0.1s;
+    z-index: 10;
+  }
+  #bus::before {
+    content: '';
+    position: absolute;
+    top: -10px;
+    left: 10px;
+    right: 10px;
+    height: 12px;
+    background: #c0392b;
+    border-radius: 4px 4px 0 0;
+  }
+  #bus::after {
+    content: '';
+    position: absolute;
+    bottom: -6px;
+    left: 15px;
+    width: 20px;
+    height: 20px;
+    background: #222;
+    border-radius: 50%;
+    box-shadow: 70px 0 0 #222;
+  }
+
+  /* Прохожие */
+  .passerby {
+    position: absolute;
+    bottom: 15%;
+    font-size: 32px;
+    cursor: pointer;
+    transition: transform 0.2s;
+    z-index: 5;
+  }
+  .passerby:active { transform: scale(1.2); }
+  .speech {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #fff;
+    color: #000;
+    padding: 6px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    white-space: nowrap;
+    margin-bottom: 8px;
+    animation: fadeIn 0.3s;
+  }
+  .speech::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 6px solid transparent;
+    border-top-color: #fff;
+  }
+  @keyframes fadeIn { from { opacity: 0; transform: translateX(-50%) translateY(5px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+
+  /* Панель управления */
+  #controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px;
+    background: #16213e;
+    gap: 8px;
+  }
+  .btn {
+    background: #0f3460;
+    color: #fff;
+    border: 2px solid #e94560;
+    border-radius: 12px;
+    padding: 14px 18px;
+    font-size: 18px;
+    font-weight: bold;
+    min-width: 60px;
+    min-height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.1s;
+  }
+  .btn:active { background: #e94560; }
+  .btn.big { flex: 1; }
+  .btn.gas { background: #27ae60; }
+  .btn.gas:active { background: #2ecc71; }
+  .btn.brake { background: #c0392b; }
+  .btn.brake:active { background: #e74c3c; }
+
+  /* Всплывающие уведомления */
+  #toast {
+    position: fixed;
+    top: 20%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.85);
+    color: #fff;
+    padding: 12px 20px;
+    border-radius: 12px;
+    font-size: 16px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+    z-index: 100;
+    text-align: center;
+    max-width: 80%;
+  }
+  #toast.show { opacity: 1; }
+
+  /* Меню радио */
+  #radio-menu {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    background: #16213e;
+    padding: 16px;
+    border-top: 3px solid #e94560;
+    display: none;
+    z-index: 50;
+    max-height: 60vh;
+    overflow-y: auto;
+  }
+  #radio-menu.open { display: block; }
+  #radio-menu h3 { margin-bottom: 12px; font-size: 16px; }
+  .radio-station {
+    padding: 12px;
+    margin-bottom: 8px;
+    background: #0f3460;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .radio-station:active { background: #e94560; }
+  .radio-station.active { background: #e94560; }
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="status">
+    <span id="time">⏱ --:--</span>
+    <span id="money">💰 1250 ₽</span>
+    <span id="stop">📍 Кременская</span>
+  </div>
+
+  <div id="field">
+    <div id="road"></div>
+    <div id="bus"></div>
+    <!-- Прохожие добавляются скриптом -->
+  </div>
+
+  <div id="controls">
+    <button class="btn" id="btn-left">◀</button>
+    <button class="btn big gas" id="btn-gas">▲ Газ</button>
+    <button class="btn big brake" id="btn-brake">▼ Тормоз</button>
+    <button class="btn" id="btn-right">▶</button>
+    <button class="btn" id="btn-doors">🚪</button>
+    <button class="btn" id="btn-radio">📻</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<div id="radio-menu">
+  <h3>📻 Радио</h3>
+  <div class="radio-station" data-station="shanson">Шансон</div>
+  <div class="radio-station" data-station="retro">Ретро FM</div>
+  <div class="radio-station" data-station="rusradio">Русское Радио</div>
+  <div class="radio-station" data-station="europa">Европа Плюс</div>
+  <div class="radio-station" data-station="dorozhnoe">Дорожное Радио</div>
+  <div class="radio-station" data-station="rossiya">Радио России</div>
+  <div class="radio-station" data-station="mayak">Маяк</div>
+  <div class="radio-station" data-station="detskoe">Детское радио</div>
+  <div class="radio-station" data-station="tishina">Тишина</div>
+</div>
+
+<script>
+// ============================================================
+// 1. СОСТОЯНИЕ ИГРЫ
+// ============================================================
+const gameState = {
+  money: 1250,
+  speed: 0,
+  maxSpeed: 300,
+  busX: 10, // проценты
+  doorsOpen: false,
+  currentStop: 'Кременская',
+  visitedKremenskaya: false,
+  greetedAll: false,
+  paromWolfProgress: 0,
+  achievements: {
+    kremenskoy_custom: { unlocked: false, title: 'Кременской обычай' },
+    parom_wolf: { unlocked: false, title: 'Паромный волк' },
+  }
+};
+
+// ============================================================
+// 2. РЕАЛЬНОЕ ВРЕМЯ (системные часы телефона)
+// ============================================================
+function updateTime() {
+  const now = new Date();
+  const h = String(now.getHours()).padStart(2, '0');
+  const m = String(now.getMinutes()).padStart(2, '0');
+  document.getElementById('time').textContent = `⏱ ${h}:${m}`;
+}
+setInterval(updateTime, 1000);
+updateTime();
+
+// ============================================================
+// 3. УПРАВЛЕНИЕ АВТОБУСОМ
+// ============================================================
+const bus = document.getElementById('bus');
+let gasPressed = false;
+let brakePressed = false;
+let leftPressed = false;
+let rightPressed = false;
+
+function bindButton(id, onPress, onRelease) {
+  const el = document.getElementById(id);
+  el.addEventListener('touchstart', (e) => { e.preventDefault(); onPress(); }, { passive: false });
+  el.addEventListener('touchend', (e) => { e.preventDefault(); onRelease && onRelease(); }, { passive: false });
+  el.addEventListener('mousedown', onPress);
+  el.addEventListener('mouseup', onRelease || (() => {}));
+  el.addEventListener('mouseleave', onRelease || (() => {}));
+}
+
+bindButton('btn-gas', () => gasPressed = true, () => gasPressed = false);
+bindButton('btn-brake', () => brakePressed = true, () => brakePressed = false);
+bindButton('btn-left', () => leftPressed = true, () => leftPressed = false);
+bindButton('btn-right', () => rightPressed = true, () => rightPressed = false);
+
+// Игровой цикл
+function gameLoop() {
+  // Газ / тормоз
+  if (gasPressed) {
+    gameState.speed = Math.min(gameState.speed + 5, gameState.maxSpeed);
+  } else if (brakePressed) {
+    gameState.speed = Math.max(gameState.speed - 10, 0);
+  } else {
+    gameState.speed = Math.max(gameState.speed - 2, 0);
+  }
+
+  // Руль (двигаем автобус влево-вправо по экрану)
+  if (gameState.speed > 10) {
+    if (leftPressed) gameState.busX = Math.max(0, gameState.busX - 0.5);
+    if (rightPressed) gameState.busX = Math.min(75, gameState.busX + 0.5);
+  }
+
+  // Обновляем позицию
+  bus.style.left = gameState.busX + '%';
+
+  // Визуализация скорости (наклон / тряска)
+  if (gameState.speed > 0) {
+    bus.style.transform = `translateY(${Math.sin(Date.now() / 100) * 2}px)`;
+  } else {
+    bus.style.transform = 'none';
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+gameLoop();
+
+// ============================================================
+// 4. ДВЕРИ И ПАССАЖИРЫ
+// ============================================================
+document.getElementById('btn-doors').addEventListener('click', () => {
+  if (gameState.speed > 5) {
+    showToast('⚠️ Нельзя открывать двери на ходу!');
+    return;
+  }
+  gameState.doorsOpen = !gameState.doorsOpen;
+  if (gameState.doorsOpen) {
+    showToast('🚪 Двери открыты. Пассажиры входят...');
+    spawnPasserby();
+  } else {
+    showToast('🚪 Двери закрыты.');
+  }
+});
+
+// ============================================================
+// 5. ПРОХОЖИЕ (Кременская и другие)
+// ============================================================
+const passerbyData = {
+  'Кременская': [
+    { emoji: '👴', speech: 'Здорово, служивый. С прибытием.' },
+    { emoji: '👩', speech: 'Здравствуйте. Из города, поди?' },
+    { emoji: '🧒', speech: 'Дядь, а ты на Клетскую?' },
+    { emoji: '👵', speech: 'С Богом, родненький.' },
+  ],
+  'Новогригорьевская': [
+    { emoji: '👨', speech: 'Здорово. Паром с утра не ходит.' },
+    { emoji: '👩', speech: 'Молока не надо? Свежее.' },
+    { emoji: '👴', speech: 'С прибытием. Из города, стало быть.' },
+  ]
+};
+
+const field = document.getElementById('field');
+let currentPassers = [];
+
+function spawnPasserby() {
+  // Удаляем старых
+  document.querySelectorAll('.passerby').forEach(el => el.remove());
+  currentPassers = [];
+
+  const list = passerbyData[gameState.currentStop] || passerbyData['Кременская'];
+  list.forEach((p, i) => {
+    const el = document.createElement('div');
+    el.className = 'passerby';
+    el.textContent = p.emoji;
+    el.style.left = (30 + i * 15) + '%';
+    el.dataset.greeted = 'false';
+    el.dataset.speech = p.speech;
+    el.addEventListener('click', () => {
+      if (el.dataset.greeted === 'true') return;
+      el.dataset.greeted = 'true';
+      showSpeech(el, p.speech);
+      checkAllGreeted();
+    });
+    field.appendChild(el);
+    currentPassers.push(el);
+  });
+}
+
+function showSpeech(el, text) {
+  const old = el.querySelector('.speech');
+  if (old) old.remove();
+  const speech = document.createElement('div');
+  speech.className = 'speech';
+  speech.textContent = text;
+  el.appendChild(speech);
+  setTimeout(() => speech.remove(), 3000);
+}
+
+function checkAllGreeted() {
+  const allGreeted = currentPassers.every(el => el.dataset.greeted === 'true');
+  if (allGreeted && !gameState.greetedAll) {
+    gameState.greetedAll = true;
+    showToast('👋 Все поздоровались! Достижение «Кременской обычай»!');
+    unlockAchievement('kremenskoy_custom');
+    gameState.money += 50;
+    updateMoney();
+  }
+}
+
+// ============================================================
+// 6. ДОСТИЖЕНИЯ
+// ============================================================
+function unlockAchievement(id) {
+  if (gameState.achievements[id] && !gameState.achievements[id].unlocked) {
+    gameState.achievements[id].unlocked = true;
+    showToast(`🏆 Достижение: ${gameState.achievements[id].title}`);
+  }
+}
+
+// ============================================================
+// 7. ДЕНЬГИ
+// ============================================================
+function updateMoney() {
+  document.getElementById('money').textContent = `💰 ${gameState.money} ₽`;
+}
+
+// ============================================================
+// 8. РАДИО
+// ============================================================
+document.getElementById('btn-radio').addEventListener('click', () => {
+  document.getElementById('radio-menu').classList.toggle('open');
+});
+
+document.querySelectorAll('.radio-station').forEach(station => {
+  station.addEventListener('click', () => {
+    document.querySelectorAll('.radio-station').forEach(s => s.classList.remove('active'));
+    station.classList.add('active');
+    showToast(`📻 Включено: ${station.textContent}`);
+    document.getElementById('radio-menu').classList.remove('open');
+  });
+});
+
+// ============================================================
+// 9. УВЕДОМЛЕНИЯ
+// ============================================================
+let toastTimeout;
+function showToast(text) {
+  const toast = document.getElementById('toast');
+  toast.textContent = text;
+  toast.classList.add('show');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => toast.classList.remove('show'), 2500);
+}
+
+// ============================================================
+// 10. СТАРТ
+// ============================================================
+updateMoney();
+spawnPasserby(); // сразу показываем прохожих в Кременской
+showToast('🚌 Добро пожаловать! Нажми 🚪, чтобы открыть двери.');
+</script>
+</body>
+</html>
